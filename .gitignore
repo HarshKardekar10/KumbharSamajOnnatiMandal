@@ -1,5 +1,6 @@
 # ✅ CRITICAL — NEVER push these to GitHub
 config/serviceAccountKey.json.json
+server/config/serviceAccountKey.json.json
 .env
 .env.local
 .env.production
