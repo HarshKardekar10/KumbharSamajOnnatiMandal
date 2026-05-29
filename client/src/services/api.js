@@ -1,27 +1,66 @@
 import axios from 'axios';
-import { auth } from '../firebase'; // Import auth from your firebase config
+import { auth } from '../firebase';
 
-// 1. Create a new axios instance with a base URL
+const getBaseURL = () => {
+  if (process.env.REACT_APP_API_BASE_URL) {
+    return process.env.REACT_APP_API_BASE_URL;
+  }
+  return 'http://localhost:5000/api';
+};
+
 const api = axios.create({
-  baseURL: 'http://localhost:5000/api',
+  baseURL: getBaseURL(),
+  timeout: 30000,
+  headers: { 'Content-Type': 'application/json' },
 });
 
-// 2. Add a "request interceptor" (the smart assistant)
-// This function runs BEFORE every single request is sent.
+const getFreshToken = () => {
+  return new Promise((resolve) => {
+    if (auth.currentUser) {
+      auth.currentUser.getIdToken(true).then(resolve).catch(() => resolve(null));
+      return;
+    }
+    const unsub = auth.onAuthStateChanged((user) => {
+      unsub();
+      user ? user.getIdToken(true).then(resolve).catch(() => resolve(null)) : resolve(null);
+    });
+  });
+};
+
 api.interceptors.request.use(
   async (config) => {
-    const user = auth.currentUser;
-    if (user) {
-      // If a user is logged in, get their most recent ID token
-      const token = await user.getIdToken(true);
-      // Attach the token to the Authorization header
-      config.headers['Authorization'] = `Bearer ${token}`;
+    try {
+      const token = await getFreshToken();
+      if (token) config.headers.Authorization = `Bearer ${token}`;
+    } catch (err) {
+      console.error('Token error:', err);
     }
     return config;
   },
-  (error) => {
-    // Handle any errors that occur during the request setup
-    return Promise.reject(error);
+  (error) => Promise.reject(error)
+);
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const orig = error.config;
+    if (error.response?.status === 401 && !orig._retry) {
+      orig._retry = true;
+      try {
+        const token = await getFreshToken();
+        if (token) {
+          orig.headers.Authorization = `Bearer ${token}`;
+          return api(orig);
+        }
+      } catch (err) { /* fail silently */ }
+    }
+    if (!error.response) {
+      return Promise.reject({ message: 'Network error. Please check your connection.', type: 'network' });
+    }
+    return Promise.reject({
+      message: error.response?.data?.message || error.message || 'Something went wrong',
+      status: error.response?.status,
+    });
   }
 );
 

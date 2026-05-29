@@ -2,15 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import ConfirmModal from '../components/ConfirmModal';
 
 const ProfileDetailPage = () => {
   const { profileId } = useParams();
   const { currentUser } = useAuth();
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [isImageExpanded, setIsImageExpanded] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const navigate = useNavigate();
+  const { success, error } = useToast();
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -19,166 +22,455 @@ const ProfileDetailPage = () => {
         setProfile(data);
       } catch (err) {
         console.error('Error loading profile:', err);
-        setError('Profile not found or could not be loaded.');
+        error('Profile not found or could not be loaded.');
       } finally {
         setLoading(false);
       }
     };
     fetchProfile();
-  }, [profileId]);
+  }, [profileId, error]);
 
   const handleDeleteProfile = async () => {
-    const confirmDelete = window.confirm('Are you sure you want to delete your profile? This action cannot be undone.');
-    if (!confirmDelete) return;
+    setDeleting(true);
     try {
       await api.delete('/matrimony/profile');
-      alert('Your profile has been deleted successfully.');
+      success('Profile deleted successfully');
       navigate('/matrimony');
     } catch (err) {
-      alert('Failed to delete your profile. Please try again.');
+      error('Failed to delete profile');
+      setDeleting(false);
     }
   };
 
-  if (loading)
+  if (loading) {
     return (
-      <div className="text-center py-5">
-        <div className="spinner-border" style={{ color: '#C76B28', width: '3rem', height: '3rem' }}></div>
+      <div className="loading-container">
+        <div className="spinner-border" style={{ width: '3rem', height: '3rem', color: 'var(--primary-500)' }}></div>
       </div>
     );
+  }
 
-  if (error)
+  if (!profile) {
     return (
-      <main className="container py-5 text-center">
-        <h2 className="fw-bold">{error}</h2>
-        <p className="text-muted">Please check the profile link or try again later.</p>
-        <Link to="/matrimony" className="btn btn-primary mt-3">Back to Matrimony</Link>
-      </main>
+      <div className="error-container">
+        <h2>Profile Not Found</h2>
+        <Link to="/matrimony" className="btn btn-primary">
+          Back to Profiles
+        </Link>
+      </div>
     );
-
-  if (!profile) return <p className="text-center py-5">No profile data available.</p>;
+  }
 
   const isOwner = currentUser && currentUser.uid === profile.userId;
-  const imageUrl = profile.profilePhotoUrl
-    ? `${api.defaults.baseURL.replace('/api', '')}${profile.profilePhotoUrl}`
-    : 'https://placehold.co/400x400/FFF7EF/7B2A3B?text=Profile+Photo';
+  const imageUrl = profile.profilePhotoUrl || 'https://placehold.co/600x600/E3F2FD/2E5C8A?text=Profile';
 
   return (
-    <main className="profile-page fade-in">
-      <div className="container profile-content">
-        <div className="profile-card shadow-lg">
-          <div className="profile-header">
-            {/* Profile Image Section */}
-            <div className="text-center position-relative">
-              <img
-                src={imageUrl}
-                alt={profile.fullName}
-                className="profile-avatar shadow"
-                onClick={() => setIsImageExpanded(true)}
-                style={{ cursor: 'pointer' }}
-              />
-              <small className="text-muted d-block mt-2">Click to expand</small>
-            </div>
+    <div className="profile-detail-page">
+      <div className="container">
+        <div className="profile-layout">
+          {/* Sidebar */}
+          <aside className="profile-sidebar">
+            <div className="sidebar-card">
+              <div className="profile-image-large">
+                <img src={imageUrl} alt={profile.fullName} />
+                <div className="verified-badge">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                  </svg>
+                </div>
+              </div>
 
-            {/* Summary Section */}
-            <div className="profile-summary">
-              <h2 className="fw-bold">{profile.fullName}</h2>
-              <p className="text-muted">{profile.gender}, {profile.age} years</p>
-              <p><strong>{profile.education}</strong> • {profile.occupation}</p>
-              <p className="text-muted">{profile.religion || 'Hindu'} - {profile.caste || 'Kumbhar'}</p>
+              <div className="profile-quick-info">
+                <h2>{profile.fullName}</h2>
+                <div className="quick-stats">
+                  <div className="stat-item">
+                    <span className="stat-label">Age</span>
+                    <span className="stat-value">{profile.age} yrs</span>
+                  </div>
+                  <div className="stat-item">
+                    <span className="stat-label">Height</span>
+                    <span className="stat-value">{profile.height || '—'}</span>
+                  </div>
+                  <div className="stat-item">
+                    <span className="stat-label">Religion</span>
+                    <span className="stat-value">{profile.religion || 'Hindu'}</span>
+                  </div>
+                </div>
+              </div>
 
-              {isOwner && (
-                <div className="d-flex gap-2 mt-3">
-                  <button className="btn btn-outline-primary" onClick={() => navigate('/create-profile')}>✏️ Edit</button>
-                  <button className="btn btn-outline-danger" onClick={handleDeleteProfile}>🗑️ Delete</button>
+              {isOwner ? (
+                <div className="owner-actions">
+                  <button onClick={() => navigate('/create-profile')} className="btn btn-primary w-full">
+                    Edit Profile
+                  </button>
+                  <button onClick={() => setShowDeleteModal(true)} className="btn btn-outline w-full">
+                    Delete Profile
+                  </button>
+                </div>
+              ) : (
+                <div className="visitor-actions">
+                  <button className="btn btn-primary w-full">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                    </svg>
+                    Express Interest
+                  </button>
+                  <button className="btn btn-outline w-full">
+                    Send Message
+                  </button>
                 </div>
               )}
             </div>
-          </div>
+          </aside>
 
-          <hr />
-
-          {/* Info Sections */}
-          <div className="row g-4">
-            {/* Left */}
-            <div className="col-md-6">
-              <div className="info-box">
-                <h5>Personal Information</h5>
-                <ul>
-                  <li><strong>Height:</strong> {profile.height || '—'}</li>
-                  <li><strong>Weight:</strong> {profile.weight || '—'}</li>
-                  <li><strong>Diet:</strong> {profile.diet || '—'}</li>
-                  <li><strong>Smoking:</strong> {profile.smoking || '—'}</li>
-                  <li><strong>Drinking:</strong> {profile.drinking || '—'}</li>
-                </ul>
+          {/* Main Content */}
+          <main className="profile-main">
+            {/* About Section */}
+            <section className="info-section">
+              <h3 className="section-title">About</h3>
+              <div className="info-grid">
+                <div className="info-item">
+                  <span className="info-label">Full Name</span>
+                  <span className="info-value">{profile.fullName}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Gender</span>
+                  <span className="info-value">{profile.gender}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Date of Birth</span>
+                  <span className="info-value">{profile.dob || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Marital Status</span>
+                  <span className="info-value">{profile.maritalStatus || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Blood Group</span>
+                  <span className="info-value">{profile.bloodGroup || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Mother Tongue</span>
+                  <span className="info-value">{profile.motherTongue || '—'}</span>
+                </div>
               </div>
+            </section>
 
-              {/* 🎓 Education & Career */}
-              <div className="info-box mt-4">
-                <h5>Education & Career</h5>
-                <ul>
-                  <li><strong>Education:</strong> {profile.education || '—'}</li>
-                  <li><strong>Occupation:</strong> {profile.occupation || '—'}</li>
-                  <li><strong>Company:</strong> {profile.company || '—'}</li>
-                  <li><strong>Work Location:</strong> {profile.workLocation || '—'}</li>
-                  <li><strong>Annual Income:</strong> {profile.annualIncome || '—'}</li>
-                </ul>
+            {/* Education & Career */}
+            <section className="info-section">
+              <h3 className="section-title">Education & Career</h3>
+              <div className="info-grid">
+                <div className="info-item">
+                  <span className="info-label">Education</span>
+                  <span className="info-value">{profile.education || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Occupation</span>
+                  <span className="info-value">{profile.occupation || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Company</span>
+                  <span className="info-value">{profile.company || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Work Location</span>
+                  <span className="info-value">{profile.workLocation || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Annual Income</span>
+                  <span className="info-value">{profile.annualIncome || '—'}</span>
+                </div>
               </div>
+            </section>
 
-              <div className="info-box mt-4">
-                <h5>Family Details</h5>
-                <ul>
-                  <li><strong>Father:</strong> {profile.fatherName || '—'} ({profile.fatherOccupation || '—'})</li>
-                  <li><strong>Mother:</strong> {profile.motherName || '—'} ({profile.motherOccupation || '—'})</li>
-                  <li><strong>Siblings:</strong> {profile.brothers || 0} Brothers, {profile.sisters || 0} Sisters</li>
-                </ul>
+            {/* Lifestyle */}
+            <section className="info-section">
+              <h3 className="section-title">Lifestyle</h3>
+              <div className="info-grid">
+                <div className="info-item">
+                  <span className="info-label">Diet</span>
+                  <span className="info-value">{profile.diet || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Smoking</span>
+                  <span className="info-value">{profile.smoking || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Drinking</span>
+                  <span className="info-value">{profile.drinking || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Hobbies</span>
+                  <span className="info-value">{profile.hobbies || '—'}</span>
+                </div>
               </div>
-            </div>
+            </section>
 
-            {/* Right */}
-            <div className="col-md-6">
-              <div className="info-box">
-                <h5>Partner Preferences</h5>
-                {profile.partnerAgeRange || profile.partnerEducation || profile.partnerOccupation ? (
-                  <ul>
-                    <li><strong>Age Range:</strong> {profile.partnerAgeRange || '—'}</li>
-                    <li><strong>Education:</strong> {profile.partnerEducation || '—'}</li>
-                    <li><strong>Occupation:</strong> {profile.partnerOccupation || '—'}</li>
-                    <li><strong>Location:</strong> {profile.partnerLocation || '—'}</li>
-                  </ul>
-                ) : (
-                  <p className="text-muted">Not specified.</p>
-                )}
+            {/* Family Details */}
+            <section className="info-section">
+              <h3 className="section-title">Family Details</h3>
+              <div className="info-grid">
+                <div className="info-item">
+                  <span className="info-label">Father's Name</span>
+                  <span className="info-value">{profile.fatherName || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Father's Occupation</span>
+                  <span className="info-value">{profile.fatherOccupation || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Mother's Name</span>
+                  <span className="info-value">{profile.motherName || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Mother's Occupation</span>
+                  <span className="info-value">{profile.motherOccupation || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Brothers</span>
+                  <span className="info-value">{profile.brothers || 0}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Sisters</span>
+                  <span className="info-value">{profile.sisters || 0}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Family Status</span>
+                  <span className="info-value">{profile.familyStatus || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Native Place</span>
+                  <span className="info-value">{profile.nativePlace || '—'}</span>
+                </div>
               </div>
+            </section>
 
-              <div className="info-box mt-4">
-                <h5>Contact Information</h5>
-                {profile.contactNumber ? (
-                  <ul>
-                    <li><strong>Phone:</strong> {profile.contactNumber}</li>
-                    <li><strong>Email:</strong> {profile.email}</li>
-                  </ul>
-                ) : (
-                  <p className="text-muted">Hidden by user.</p>
-                )}
+            {/* Partner Preferences */}
+            <section className="info-section">
+              <h3 className="section-title">Partner Preferences</h3>
+              <div className="info-grid">
+                <div className="info-item">
+                  <span className="info-label">Age Range</span>
+                  <span className="info-value">{profile.partnerAgeRange || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Height</span>
+                  <span className="info-value">{profile.partnerHeight || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Education</span>
+                  <span className="info-value">{profile.partnerEducation || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Occupation</span>
+                  <span className="info-value">{profile.partnerOccupation || '—'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Location</span>
+                  <span className="info-value">{profile.partnerLocation || '—'}</span>
+                </div>
               </div>
-            </div>
-          </div>
+            </section>
 
-          <div className="text-center mt-5">
-            <button className="btn btn-primary px-4 py-2">💌 Express Interest</button>
-            <Link to="/matrimony" className="btn btn-outline-secondary ms-2">⬅ Back</Link>
-          </div>
+            {/* Contact Information */}
+            <section className="info-section">
+              <h3 className="section-title">Contact Information</h3>
+              <div className="info-grid">
+                <div className="info-item">
+                  <span className="info-label">Phone</span>
+                  <span className="info-value">{profile.contactNumber || 'Hidden'}</span>
+                </div>
+                <div className="info-item">
+                  <span className="info-label">Email</span>
+                  <span className="info-value">{profile.email || 'Hidden'}</span>
+                </div>
+              </div>
+            </section>
+          </main>
         </div>
       </div>
 
-      {/* Expanded Image Modal */}
-      {isImageExpanded && (
-        <div className="image-lightbox" onClick={() => setIsImageExpanded(false)}>
-          <img src={imageUrl} alt="Expanded Profile" className="expanded-img" />
-          <span className="close-lightbox">✕</span>
-        </div>
-      )}
-    </main>
+      <ConfirmModal
+        isOpen={showDeleteModal}
+        onClose={() => setShowDeleteModal(false)}
+        onConfirm={handleDeleteProfile}
+        title="Delete Profile"
+        message="Are you sure you want to delete your profile? This action cannot be undone."
+        confirmText="Delete"
+        type="danger"
+        loading={deleting}
+      />
+
+      <style jsx>{`
+        .profile-detail-page {
+          min-height: 100vh;
+          padding: var(--space-12) 0;
+          background: var(--neutral-50);
+        }
+
+        .profile-layout {
+          display: grid;
+          grid-template-columns: 380px 1fr;
+          gap: var(--space-8);
+        }
+
+        .profile-sidebar {
+          position: sticky;
+          top: var(--space-20);
+          height: fit-content;
+        }
+
+        .sidebar-card {
+          background: white;
+          border-radius: var(--radius-xl);
+          padding: var(--space-6);
+          box-shadow: var(--shadow-sm);
+          border: 1px solid var(--neutral-200);
+        }
+
+        .profile-image-large {
+          position: relative;
+          width: 100%;
+          aspect-ratio: 1;
+          border-radius: var(--radius-lg);
+          overflow: hidden;
+          margin-bottom: var(--space-6);
+        }
+
+        .profile-image-large img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+
+        .verified-badge {
+          position: absolute;
+          top: var(--space-4);
+          right: var(--space-4);
+          width: 36px;
+          height: 36px;
+          background: var(--success);
+          color: white;
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .profile-quick-info h2 {
+          font-size: var(--text-2xl);
+          margin-bottom: var(--space-6);
+          text-align: center;
+        }
+
+        .quick-stats {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: var(--space-4);
+          margin-bottom: var(--space-6);
+        }
+
+        .stat-item {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          padding: var(--space-3);
+          background: var(--neutral-50);
+          border-radius: var(--radius-md);
+        }
+
+        .stat-label {
+          font-size: var(--text-xs);
+          color: var(--neutral-600);
+          margin-bottom: var(--space-1);
+        }
+
+        .stat-value {
+          font-size: var(--text-base);
+          font-weight: var(--weight-semibold);
+          color: var(--neutral-900);
+        }
+
+        .owner-actions,
+        .visitor-actions {
+          display: flex;
+          flex-direction: column;
+          gap: var(--space-3);
+        }
+
+        .w-full {
+          width: 100%;
+        }
+
+        .profile-main {
+          display: flex;
+          flex-direction: column;
+          gap: var(--space-6);
+        }
+
+        .info-section {
+          background: white;
+          border-radius: var(--radius-xl);
+          padding: var(--space-6);
+          box-shadow: var(--shadow-sm);
+          border: 1px solid var(--neutral-200);
+        }
+
+        .section-title {
+          font-size: var(--text-xl);
+          margin-bottom: var(--space-6);
+          padding-bottom: var(--space-4);
+          border-bottom: 2px solid var(--neutral-200);
+        }
+
+        .info-grid {
+          display: grid;
+          grid-template-columns: repeat(2, 1fr);
+          gap: var(--space-6);
+        }
+
+        .info-item {
+          display: flex;
+          flex-direction: column;
+          gap: var(--space-1);
+        }
+
+        .info-label {
+          font-size: var(--text-sm);
+          font-weight: var(--weight-medium);
+          color: var(--neutral-600);
+        }
+
+        .info-value {
+          font-size: var(--text-base);
+          color: var(--neutral-900);
+        }
+
+        .loading-container,
+        .error-container {
+          min-height: 60vh;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: var(--space-4);
+        }
+
+        @media (max-width: 768px) {
+          .profile-layout {
+            grid-template-columns: 1fr;
+          }
+
+          .profile-sidebar {
+            position: static;
+          }
+
+          .info-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+      `}</style>
+    </div>
   );
 };
 

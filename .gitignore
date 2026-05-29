@@ -1,0 +1,48 @@
+# ✅ CRITICAL — NEVER push these to GitHub
+config/serviceAccountKey.json.json
+.env
+.env.local
+.env.production
+uploads/
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+firebase-debug.log*
+firebase-debug.*.log*
+
+# Firebase cache
+.firebase/
+
+# Runtime data
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# Coverage
+lib-cov
+coverage
+.nyc_output
+
+# Dependency directories
+node_modules/
+
+# Optional caches
+.npm
+.eslintcache
+.node_repl_history
+
+# Build output
+*.tgz
+build/Release
+.grunt
+bower_components
+.lock-wscript
+.yarn-integrity
+
+# dataconnect
+.dataconnect

@@ -1,212 +1,531 @@
-// src/pages/MatrimonyPage.jsx
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
-
-// Small presentational card
-const MatrimonyCard = ({ profile }) => {
-  const placeholderImage = 'https://placehold.co/200x200/D6AF36/2E2E2E?text=Profile';
-
-  // ✅ FIX: Ensure image base URL works even if api.defaults.baseURL includes '/api'
-  const imageBase = api.defaults.baseURL?.replace('/api', '') || 'http://localhost:5000';
-  const imageUrl = profile.profilePhotoUrl
-    ? `${imageBase}${profile.profilePhotoUrl}`
-    : placeholderImage;
-
-  return (
-    <div className="col-lg-3 col-md-4 col-sm-6 mb-4">
-      <div className="matrimony-card h-100 text-center p-3" style={{ borderRadius: '1rem' }}>
-        <img
-          src={imageUrl}
-          alt={profile.fullName}
-          className="profile-photo-circular mb-3"
-          style={{ width: 150, height: 150, objectFit: 'cover', margin: '0 auto' }}
-          onError={(e) => { e.target.src = placeholderImage; }}
-        />
-        <div className="card-body p-0">
-          <h5 className="card-title fw-bold mb-1">{profile.fullName}</h5>
-          <small className="text-muted d-block mb-1">{profile.age} • {profile.gender}</small>
-          <small className="text-muted d-block mb-2">{profile.currentResidence || profile.city || '—'}</small>
-          <p className="text-muted mb-3">{profile.education || profile.occupation || ''}</p>
-          <Link to={`/matrimony/${profile.id}`} className="btn btn-outline-primary btn-sm">View Profile</Link>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-const ageRanges = [
-  { id: 'any', label: 'Any' },
-  { id: '18-24', label: '18 - 24', min: 18, max: 24 },
-  { id: '25-30', label: '25 - 30', min: 25, max: 30 },
-  { id: '31-40', label: '31 - 40', min: 31, max: 40 },
-  { id: '41-50', label: '41 - 50', min: 41, max: 50 },
-  { id: '50+', label: '50+', min: 51 }
-];
+import { useToast } from '../context/ToastContext';
+import { ProfileCardSkeleton } from '../components/LoadingSkeleton';
 
 const MatrimonyPage = () => {
   const [profiles, setProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const { currentUser } = useAuth();
   const navigate = useNavigate();
+  const { error } = useToast();
 
   // Filter states
-  const [query, setQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [gender, setGender] = useState('All');
+  const [ageMin, setAgeMin] = useState('');
+  const [ageMax, setAgeMax] = useState('');
   const [city, setCity] = useState('');
-  const [ageRange, setAgeRange] = useState('any');
+  const [education, setEducation] = useState('');
 
-  // Fetch profiles once
   useEffect(() => {
-    let mounted = true;
     const fetchProfiles = async () => {
       try {
         setLoading(true);
         const { data } = await api.get('/matrimony/profiles');
-        if (!mounted) return;
         setProfiles(data);
       } catch (err) {
         console.error('Failed to fetch profiles', err);
+        error('Failed to load profiles. Please try again.');
       } finally {
-        if (mounted) setLoading(false);
+        setLoading(false);
       }
     };
     fetchProfiles();
-    return () => { mounted = false; };
-  }, []);
+  }, [error]);
 
-  // Derived filtered list
-  const filtered = useMemo(() => {
-    if (!profiles) return [];
-    return profiles.filter(p => {
-      // Exclude the requesting user's own profile (optional)
-      // if (currentUser && p.userId === currentUser.uid) return false;
+  const filteredProfiles = useMemo(() => {
+    return profiles.filter(profile => {
+      const matchesSearch = searchQuery.trim() === '' || 
+        profile.fullName?.toLowerCase().includes(searchQuery.toLowerCase());
+      
+      const matchesGender = gender === 'All' || profile.gender === gender;
+      
+      const matchesAge = (!ageMin || profile.age >= parseInt(ageMin)) &&
+        (!ageMax || profile.age <= parseInt(ageMax));
+      
+      const matchesCity = !city.trim() || 
+        profile.currentResidence?.toLowerCase().includes(city.toLowerCase()) ||
+        profile.city?.toLowerCase().includes(city.toLowerCase());
+      
+      const matchesEducation = !education.trim() ||
+        profile.education?.toLowerCase().includes(education.toLowerCase());
 
-      const q = query.trim().toLowerCase();
-      if (q) {
-        const matchesName = (p.fullName || '').toLowerCase().includes(q);
-        const matchesId = (p.id || '').toLowerCase().includes(q);
-        if (!matchesName && !matchesId) return false;
-      }
-
-      if (gender !== 'All' && p.gender && p.gender !== gender) return false;
-
-      if (city.trim()) {
-        const cityLower = city.trim().toLowerCase();
-        const pCity = ((p.currentResidence || p.city || '')).toLowerCase();
-        if (!pCity.includes(cityLower)) return false;
-      }
-
-      if (ageRange !== 'any' && p.age != null) {
-        const rangeDef = ageRanges.find(r => r.id === ageRange);
-        if (rangeDef) {
-          const age = Number(p.age);
-          if (rangeDef.min && rangeDef.max && !(age >= rangeDef.min && age <= rangeDef.max)) return false;
-          if (rangeDef.min && !rangeDef.max && !(age >= rangeDef.min)) return false;
-        }
-      }
-
-      return true;
+      return matchesSearch && matchesGender && matchesAge && matchesCity && matchesEducation;
     });
-  }, [profiles, query, gender, city, ageRange, currentUser]);
+  }, [profiles, searchQuery, gender, ageMin, ageMax, city, education]);
 
-  const handleClear = () => {
-    setQuery('');
+  const handleClearFilters = () => {
+    setSearchQuery('');
     setGender('All');
+    setAgeMin('');
+    setAgeMax('');
     setCity('');
-    setAgeRange('any');
+    setEducation('');
   };
 
   if (!currentUser) {
     return (
-      <main className="container py-5">
-        <div className="text-center form-card shadow fade-in">
-          <h2 className="fw-bold">Members only</h2>
-          <p>Please log in to browse the matrimony profiles.</p>
-          <button className="btn btn-primary" onClick={() => navigate('/login')}>Log in</button>
+      <div className="auth-required">
+        <div className="container">
+          <div className="auth-required-content">
+            <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+            <h2>Members Only</h2>
+            <p>Please log in to browse matrimony profiles and connect with potential matches.</p>
+            <div className="auth-required-actions">
+              <button onClick={() => navigate('/login')} className="btn btn-primary btn-lg">
+                Log In
+              </button>
+              <button onClick={() => navigate('/register')} className="btn btn-outline btn-lg">
+                Create Account
+              </button>
+            </div>
+          </div>
         </div>
-      </main>
+      </div>
     );
   }
 
-  if (loading) {
-    return <div className="text-center py-5">Loading profiles...</div>;
-  }
-
   return (
-    <div className="fade-in-slide-up content-container">
-      {/* Hero */}
-      <section className="matrimony-hero-banner mb-4 text-center">
-        <h1 className="display-4 fw-bold">💞 Kumbhar Samaj Matrimony</h1>
-        <p className="fs-5 text-muted">Find your perfect match within our trusted community.</p>
-        <div className="mt-3">
-          <Link to="/create-profile" className="btn btn-primary btn-lg">Create Profile</Link>
-        </div>
-      </section>
-
-      {/* Sticky filter bar */}
-      <section className="filter-bar mb-4">
-        <div className="row g-2 align-items-center">
-          <div className="col-md-4">
-            <input
-              className="form-control"
-              placeholder="Search by name or profile ID"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
-          <div className="col-md-2">
-            <select className="form-select" value={gender} onChange={(e) => setGender(e.target.value)}>
-              <option value="All">All genders</option>
-              <option value="Male">Male</option>
-              <option value="Female">Female</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
-          <div className="col-md-3">
-            <input
-              className="form-control"
-              placeholder="City (e.g., Pune)"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-            />
-          </div>
-          <div className="col-md-2">
-            <select className="form-select" value={ageRange} onChange={(e) => setAgeRange(e.target.value)}>
-              {ageRanges.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
-            </select>
-          </div>
-          <div className="col-md-1 d-flex gap-2">
-            <button className="btn btn-primary w-100">Search</button>
-            <button className="btn btn-outline-secondary" onClick={handleClear}>Clear</button>
+    <div className="matrimony-page">
+      {/* Hero Section */}
+      <section className="page-hero">
+        <div className="container">
+          <div className="hero-content">
+            <h1>Find Your Perfect Match</h1>
+            <p>Browse verified profiles from our trusted community</p>
+            <Link to="/create-profile" className="btn btn-primary btn-lg">
+              Create Your Profile
+            </Link>
           </div>
         </div>
       </section>
 
-      {/* Profiles grid */}
-      <section className="section">
-        <div className="row">
-          {filtered.length > 0 ? (
-            filtered.map(profile => <MatrimonyCard key={profile.id} profile={profile} />)
-          ) : (
-            <div className="col-12 text-center py-5">
-              <p className="fs-5">No profiles found matching your filters.</p>
-              <p className="text-muted">
-                Be the first in your area — <Link to="/create-profile">create a profile</Link>.
-              </p>
+      <div className="container">
+        <div className="matrimony-layout">
+          {/* Filters Sidebar */}
+          <aside className="filters-sidebar">
+            <div className="filters-header">
+              <h3>Filters</h3>
+              <button onClick={handleClearFilters} className="btn-text">
+                Clear All
+              </button>
             </div>
-          )}
-        </div>
-      </section>
 
-      {/* CTA */}
-      <section className="cta-footer my-5 text-center">
-        <h2 className="display-6">Join thousands of Kumbhar families finding happiness together.</h2>
-        <Link to="/create-profile" className="btn btn-light btn-lg mt-4" style={{ color: '#7B2A3B' }}>
-          Create Your Profile Now
-        </Link>
-      </section>
+            <div className="filter-group">
+              <label className="filter-label">Search by Name</label>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="Enter name..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+
+            <div className="filter-group">
+              <label className="filter-label">Gender</label>
+              <select
+                className="form-select"
+                value={gender}
+                onChange={(e) => setGender(e.target.value)}
+              >
+                <option value="All">All</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+              </select>
+            </div>
+
+            <div className="filter-group">
+              <label className="filter-label">Age Range</label>
+              <div className="age-inputs">
+                <input
+                  type="number"
+                  className="form-input"
+                  placeholder="Min"
+                  value={ageMin}
+                  onChange={(e) => setAgeMin(e.target.value)}
+                />
+                <span>to</span>
+                <input
+                  type="number"
+                  className="form-input"
+                  placeholder="Max"
+                  value={ageMax}
+                  onChange={(e) => setAgeMax(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="filter-group">
+              <label className="filter-label">City</label>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="e.g., Pune"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+              />
+            </div>
+
+            <div className="filter-group">
+              <label className="filter-label">Education</label>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="e.g., Engineering"
+                value={education}
+                onChange={(e) => setEducation(e.target.value)}
+              />
+            </div>
+          </aside>
+
+          {/* Profiles Grid */}
+          <main className="profiles-content">
+            <div className="results-header">
+              <h2>
+                {filteredProfiles.length} {filteredProfiles.length === 1 ? 'Profile' : 'Profiles'} Found
+              </h2>
+            </div>
+
+            {loading ? (
+              <div className="profiles-grid">
+                {[1, 2, 3, 4, 5, 6].map((i) => (
+                  <ProfileCardSkeleton key={i} />
+                ))}
+              </div>
+            ) : filteredProfiles.length > 0 ? (
+              <div className="profiles-grid">
+                {filteredProfiles.map((profile) => (
+                  <Link
+                    key={profile.id}
+                    to={`/matrimony/${profile.id}`}
+                    className="profile-card"
+                  >
+                    <div className="profile-image">
+                      <img
+                        src={profile.profilePhotoUrl || 'https://placehold.co/400x400/E3F2FD/2E5C8A?text=Profile'}
+                        alt={profile.fullName}
+                      />
+                      <div className="verified-badge">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                        </svg>
+                      </div>
+                    </div>
+                    <div className="profile-details">
+                      <h3>{profile.fullName}</h3>
+                      <div className="profile-meta">
+                        <span>{profile.age} yrs</span>
+                        <span>•</span>
+                        <span>{profile.gender}</span>
+                      </div>
+                      <div className="profile-location">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+                          <circle cx="12" cy="10" r="3"/>
+                        </svg>
+                        {profile.currentResidence || profile.city || 'Location not specified'}
+                      </div>
+                      <div className="profile-education">
+                        {profile.education || 'Education not specified'}
+                      </div>
+                      <div className="profile-occupation">
+                        {profile.occupation || 'Occupation not specified'}
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <div className="empty-state">
+                <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="11" cy="11" r="8"/>
+                  <path d="m21 21-4.35-4.35"/>
+                </svg>
+                <h3>No profiles found</h3>
+                <p>Try adjusting your filters to see more results</p>
+                <button onClick={handleClearFilters} className="btn btn-primary">
+                  Clear Filters
+                </button>
+              </div>
+            )}
+          </main>
+        </div>
+      </div>
+
+      <style jsx>{`
+        .matrimony-page {
+          min-height: 100vh;
+          padding-bottom: var(--space-16);
+        }
+
+        .page-hero {
+          background: linear-gradient(135deg, var(--primary-700) 0%, var(--primary-500) 100%);
+          padding: var(--space-16) 0;
+          color: white;
+          text-align: center;
+        }
+
+        .hero-content h1 {
+          font-size: var(--text-5xl);
+          color: white;
+          margin-bottom: var(--space-4);
+        }
+
+        .hero-content p {
+          font-size: var(--text-lg);
+          color: rgba(255, 255, 255, 0.9);
+          margin-bottom: var(--space-8);
+        }
+
+        .matrimony-layout {
+          display: grid;
+          grid-template-columns: 300px 1fr;
+          gap: var(--space-8);
+          margin-top: calc(var(--space-12) * -1);
+          position: relative;
+        }
+
+        .filters-sidebar {
+          background: white;
+          border-radius: var(--radius-xl);
+          padding: var(--space-6);
+          box-shadow: var(--shadow-sm);
+          border: 1px solid var(--neutral-200);
+          height: fit-content;
+          position: sticky;
+          top: var(--space-20);
+        }
+
+        .filters-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: var(--space-6);
+          padding-bottom: var(--space-4);
+          border-bottom: 1px solid var(--neutral-200);
+        }
+
+        .filters-header h3 {
+          font-size: var(--text-xl);
+          margin: 0;
+        }
+
+        .btn-text {
+          background: none;
+          border: none;
+          color: var(--primary-500);
+          font-size: var(--text-sm);
+          font-weight: var(--weight-medium);
+          cursor: pointer;
+          padding: 0;
+        }
+
+        .btn-text:hover {
+          color: var(--primary-700);
+        }
+
+        .filter-group {
+          margin-bottom: var(--space-6);
+        }
+
+        .filter-label {
+          display: block;
+          font-size: var(--text-sm);
+          font-weight: var(--weight-semibold);
+          color: var(--neutral-700);
+          margin-bottom: var(--space-2);
+        }
+
+        .age-inputs {
+          display: flex;
+          align-items: center;
+          gap: var(--space-2);
+        }
+
+        .age-inputs span {
+          color: var(--neutral-500);
+          font-size: var(--text-sm);
+        }
+
+        .profiles-content {
+          background: white;
+          border-radius: var(--radius-xl);
+          padding: var(--space-8);
+          box-shadow: var(--shadow-sm);
+          border: 1px solid var(--neutral-200);
+        }
+
+        .results-header {
+          margin-bottom: var(--space-8);
+        }
+
+        .results-header h2 {
+          font-size: var(--text-2xl);
+          color: var(--neutral-900);
+        }
+
+        .profiles-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+          gap: var(--space-6);
+        }
+
+        .profile-card {
+          background: white;
+          border: 1px solid var(--neutral-200);
+          border-radius: var(--radius-xl);
+          overflow: hidden;
+          text-decoration: none;
+          transition: all var(--transition-base);
+          cursor: pointer;
+        }
+
+        .profile-card:hover {
+          transform: translateY(-4px);
+          box-shadow: var(--shadow-md);
+          border-color: var(--primary-300);
+        }
+
+        .profile-image {
+          position: relative;
+          aspect-ratio: 1;
+          overflow: hidden;
+        }
+
+        .profile-image img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+
+        .verified-badge {
+          position: absolute;
+          top: var(--space-3);
+          right: var(--space-3);
+          width: 28px;
+          height: 28px;
+          background: var(--success);
+          color: white;
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .profile-details {
+          padding: var(--space-4);
+        }
+
+        .profile-details h3 {
+          font-size: var(--text-lg);
+          font-weight: var(--weight-bold);
+          color: var(--neutral-900);
+          margin-bottom: var(--space-2);
+        }
+
+        .profile-meta {
+          display: flex;
+          align-items: center;
+          gap: var(--space-2);
+          font-size: var(--text-sm);
+          color: var(--neutral-600);
+          margin-bottom: var(--space-3);
+        }
+
+        .profile-location {
+          display: flex;
+          align-items: center;
+          gap: var(--space-1);
+          font-size: var(--text-sm);
+          color: var(--neutral-600);
+          margin-bottom: var(--space-2);
+        }
+
+        .profile-education,
+        .profile-occupation {
+          font-size: var(--text-sm);
+          color: var(--neutral-700);
+          margin-bottom: var(--space-1);
+        }
+
+        .empty-state {
+          text-align: center;
+          padding: var(--space-16);
+          color: var(--neutral-600);
+        }
+
+        .empty-state svg {
+          color: var(--neutral-400);
+          margin-bottom: var(--space-4);
+        }
+
+        .empty-state h3 {
+          font-size: var(--text-2xl);
+          color: var(--neutral-900);
+          margin-bottom: var(--space-2);
+        }
+
+        .empty-state p {
+          margin-bottom: var(--space-6);
+        }
+
+        .auth-required {
+          min-height: 80vh;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .auth-required-content {
+          text-align: center;
+          max-width: 500px;
+        }
+
+        .auth-required-content svg {
+          color: var(--primary-500);
+          margin-bottom: var(--space-6);
+        }
+
+        .auth-required-content h2 {
+          font-size: var(--text-4xl);
+          margin-bottom: var(--space-4);
+        }
+
+        .auth-required-content p {
+          color: var(--neutral-600);
+          margin-bottom: var(--space-8);
+        }
+
+        .auth-required-actions {
+          display: flex;
+          gap: var(--space-4);
+          justify-content: center;
+        }
+
+        @media (max-width: 768px) {
+          .matrimony-layout {
+            grid-template-columns: 1fr;
+          }
+
+          .filters-sidebar {
+            position: static;
+          }
+
+          .page-hero h1 {
+            font-size: var(--text-4xl);
+          }
+
+          .profiles-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+      `}</style>
     </div>
   );
 };

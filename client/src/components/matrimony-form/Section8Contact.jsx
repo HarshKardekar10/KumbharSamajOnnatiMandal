@@ -1,26 +1,55 @@
 import React from 'react';
+import ImageUpload from '../ImageUpload';
 
-const Section8Contact = ({ formData, handleChange, handleFileChange }) => (
+const Section8Contact = ({ formData, handleChange, handleFileChange }) => {
+  return (
     <div className="fade-in">
-        <h4 className="mb-3">8. Profile Photo & Contact</h4>
-        <div className="mb-3">
-            <label className="form-label">Profile Photo <span className="text-danger">*</span></label>
-            <input type="file" name="image" onChange={handleFileChange} className="form-control" accept="image/*" />
-            {formData.profilePhotoUrl && <small className="text-muted">A photo is already saved. Upload a new one to replace it.</small>}
+      <h4 className="fw-bold mb-4 text-center">📞 Contact Information & Photo</h4>
+
+      <div className="row g-3">
+        <div className="col-md-6">
+          <label className="form-label">Contact Number *</label>
+          <input
+            type="tel"
+            className="form-control"
+            name="contactNumber"
+            value={formData.contactNumber}
+            onChange={handleChange}
+            placeholder="Your phone number"
+            required
+          />
         </div>
-        <hr />
-        <p className="text-muted">Your contact details will only be shared with matches you approve. They are not publicly visible.</p>
-        <div className="row">
-            <div className="col-md-6 mb-3">
-                <label className="form-label">Contact Number <span className="text-danger">*</span></label>
-                <input type="tel" name="contactNumber" value={formData.contactNumber} onChange={handleChange} className="form-control" required />
-            </div>
-            <div className="col-md-6 mb-3">
-                <label className="form-label">Email Address <span className="text-danger">*</span></label>
-                <input type="email" name="email" value={formData.email} onChange={handleChange} className="form-control" required />
-            </div>
+
+        <div className="col-md-6">
+          <label className="form-label">Email Address *</label>
+          <input
+            type="email"
+            className="form-control"
+            name="email"
+            value={formData.email}
+            onChange={handleChange}
+            placeholder="your.email@example.com"
+            required
+          />
         </div>
+
+        {/* NEW IMAGE UPLOAD COMPONENT */}
+        <div className="col-12 mt-4">
+          <ImageUpload
+            onImageSelect={handleFileChange}
+            currentImage={formData.profilePhotoUrl}
+            maxSizeMB={5}
+            circular={true}
+            label="Profile Photo *"
+            acceptedFormats={['image/jpeg', 'image/png', 'image/jpg', 'image/webp']}
+          />
+          <small className="text-muted d-block mt-2">
+            Upload a clear, recent photo. This helps build trust in the community.
+          </small>
+        </div>
+      </div>
     </div>
-);
+  );
+};
 
 export default Section8Contact;

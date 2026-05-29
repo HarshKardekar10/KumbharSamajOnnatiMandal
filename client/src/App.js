@@ -1,139 +1,76 @@
-// src/App.jsx
-import React from "react";
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
-import Navbar from "./components/Navbar";
-import ContentLayout from "./components/ContentLayout";
-import HomePage from "./pages/HomePage";
-import NewsPage from "./pages/NewsPage";
-import MatrimonyPage from "./pages/MatrimonyPage";
-import CreateProfilePage from "./pages/CreateProfilePage";
-import PostDetailPage from "./pages/PostDetailPage";
-import AboutPage from "./pages/AboutPage";
-import LoginPage from "./pages/LoginPage";
-import RegisterPage from "./pages/RegisterPage";
-import ProfileDetailPage from "./pages/ProfileDetailPage";
-import { useAuth } from "./context/AuthContext";
+import React from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { ToastProvider } from './context/ToastContext';
+import ErrorBoundary from './components/ErrorBoundary';
+import ToastContainer from './components/ToastContainer';
+import Navbar from './components/Navbar';
+import Footer from './components/Footer';
+
+import HomePage from './pages/HomePage';
+import LoginPage from './pages/LoginPage';
+import RegisterPage from './pages/RegisterPage';
+import MatrimonyPage from './pages/MatrimonyPage';
+import ProfileDetailPage from './pages/ProfileDetailPage';
+import CreateProfilePage from './pages/CreateProfilePage';
+import NewsPage from './pages/NewsPage';
+import PostDetailPage from './pages/PostDetailPage';
+import AdminDashboard from './pages/admin/AdminDashboard';
+import AdminPosts from './pages/admin/AdminPosts';
+import AdminProfiles from './pages/admin/AdminProfiles';
+import AdminUsers from './pages/admin/AdminUsers';
+
+import './styles/design-system.css';
+import './styles/Toast.css';
+import './styles/LoadingSkeleton.css';
+import './styles/ErrorBoundary.css';
+import './styles/ImageUpload.css';
+import './styles/ConfirmModal.css';
+
+const AdminRoute = ({ children }) => {
+  const { currentUser, isAdmin, loading } = useAuth();
+  if (loading) return null;
+  if (!currentUser || !isAdmin) return <Navigate to="/" replace />;
+  return children;
+};
 
 function App() {
-  const { loading } = useAuth();
-
-  if (loading)
-    return (
-      <div className="d-flex justify-content-center align-items-center vh-100">
-        <div className="spinner-border text-warning" role="status"></div>
-      </div>
-    );
-
   return (
-    <Router>
-      <div
-        className="app-wrapper d-flex flex-column min-vh-100"
-        style={{ backgroundColor: "#FFF7EF" }}
-      >
-        {/* --- Global Navbar --- */}
-        <Navbar />
+    <ErrorBoundary>
+      <AuthProvider>
+        <ToastProvider>
+          <Router>
+            <div className="app-wrapper">
+              <Navbar />
+              <ToastContainer />
+              <main className="main-content">
+                <Routes>
+                  {/* Public */}
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/register" element={<RegisterPage />} />
+                  <Route path="/news" element={<NewsPage />} />
+                  <Route path="/post/:postId" element={<PostDetailPage />} />
 
-        {/* --- Main Content Area --- */}
-        <main className="flex-grow-1">
-          <Routes>
-            {/* Home */}
-            <Route
-              path="/"
-              element={
-                <ContentLayout>
-                  <HomePage />
-                </ContentLayout>
-              }
-            />
+                  {/* Matrimony — ✅ /create MUST come before /:profileId */}
+                  <Route path="/matrimony" element={<MatrimonyPage />} />
+                  <Route path="/matrimony/create" element={<CreateProfilePage />} />
+                  <Route path="/matrimony/:profileId" element={<ProfileDetailPage />} />
+                  <Route path="/create-profile" element={<CreateProfilePage />} />
 
-            {/* News & Posts */}
-            <Route
-              path="/news"
-              element={
-                <ContentLayout>
-                  <NewsPage />
-                </ContentLayout>
-              }
-            />
-            <Route
-              path="/post/:postId"
-              element={
-                <ContentLayout>
-                  <PostDetailPage />
-                </ContentLayout>
-              }
-            />
-
-            {/* Matrimony */}
-            <Route
-              path="/matrimony"
-              element={
-                <ContentLayout>
-                  <MatrimonyPage />
-                </ContentLayout>
-              }
-            />
-            <Route
-              path="/matrimony/:profileId"
-              element={
-                <ContentLayout>
-                  <ProfileDetailPage />
-                </ContentLayout>
-              }
-            />
-            <Route
-              path="/create-profile"
-              element={
-                <ContentLayout>
-                  <CreateProfilePage />
-                </ContentLayout>
-              }
-            />
-
-            {/* Info Pages */}
-            <Route
-              path="/about"
-              element={
-                <ContentLayout>
-                  <AboutPage />
-                </ContentLayout>
-              }
-            />
-            <Route
-              path="/events"
-              element={
-                <ContentLayout>
-                  <div className="text-center py-5">
-                    <h2 className="fw-bold">🎉 Events Page Coming Soon!</h2>
-                    <p className="text-muted">
-                      Stay tuned for updates about upcoming Samaj gatherings and
-                      festivals.
-                    </p>
-                  </div>
-                </ContentLayout>
-              }
-            />
-
-            {/* Auth Pages (No layout for full-screen mode) */}
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-          </Routes>
-        </main>
-
-        {/* --- Global Footer --- */}
-        <footer className="footer-theme mt-auto text-center py-4">
-          <div className="content-container">
-            <p className="mb-1 fw-semibold">
-              © {new Date().getFullYear()} कुंभार समाजोन्नती मंडळ
-            </p>
-            <small className="text-muted">
-              Built with ❤️ for the Kumbhar Community | Designed by Samaj Web
-              Team
-            </small>
-          </div>
-        </footer>
-      </div>
-    </Router>
+                  {/* Admin */}
+                  <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
+                  <Route path="/admin/posts" element={<AdminRoute><AdminPosts /></AdminRoute>} />
+                  <Route path="/admin/profiles" element={<AdminRoute><AdminProfiles /></AdminRoute>} />
+                  <Route path="/admin/users" element={<AdminRoute><AdminUsers /></AdminRoute>} />
+                </Routes>
+              </main>
+              <Footer />
+            </div>
+          </Router>
+        </ToastProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }
 
